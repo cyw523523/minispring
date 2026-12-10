@@ -14,7 +14,12 @@
     <name>MiniSpring Core</name>
     <description>Self-developed lightweight IoC/AOP core framework. Zero dependency on demo modules or Spring.</description>
 
-    <!-- 绝对红线：本模块不得引入任何业务模块、Spring、Guice、CGLIB 等第三方容器依赖 -->
+    <!-- 绝对红线：本模块不得引入任何业务模块、Spring、Guice、CGLIB 等第三方容器依赖；仅保留 test 作用域 JUnit 5 -->
     <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>
