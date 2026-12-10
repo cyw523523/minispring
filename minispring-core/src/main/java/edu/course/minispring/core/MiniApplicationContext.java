@@ -35,9 +35,8 @@ public class MiniApplicationContext implements AutoCloseable {
     }
 
     public MiniApplicationContext(InvocationRecorder invocationRecorder) {
-        // TODO(成员 1 & 2 合龙时): 将 NoOpProxyFactory 替换为 new JdkProxyFactory(invocationRecorder)，
-        // 并按需接入 DirectoryComponentScanner
-        this(invocationRecorder, new NoOpProxyFactory(), null);
+        // TODO(成员 2 合龙时): 将 NoOpProxyFactory 替换为 new JdkProxyFactory(invocationRecorder)
+        this(invocationRecorder, new NoOpProxyFactory(), new DirectoryComponentScanner());
     }
 
     public MiniApplicationContext(

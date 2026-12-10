@@ -1,0 +1,43 @@
+sequenceDiagram
+    actor Client as 业务调用方
+    participant Ctx as MiniApplicationContext
+    participant Metrics as MetricsBeanFactory
+    participant Factory as DefaultBeanFactory
+    participant Reg as BeanDefinitionRegistry
+    participant Scope as SingletonScope
+    participant Creator as ReflectiveBeanCreator
+    participant Life as LifecycleManager
+    participant Proxy as ProxyFactory
+
+    Client->>Ctx: register("venueStore", VenueStore.class, SINGLETON)
+    Ctx->>Reg: registerBeanDefinition(venueStore)
+    Client->>Ctx: register("venueService", VenueService.class, SINGLETON)
+    Ctx->>Reg: registerBeanDefinition(venueService)
+    Client->>Ctx: start() [NEW -> RUNNING]
+
+    Client->>Ctx: getBean(VenueOperations.class)
+    Ctx->>Metrics: getBean(VenueOperations.class)
+    Note over Metrics: 仅本次外部请求计 1 次
+    Metrics->>Factory: getBean(VenueOperations.class)
+    Factory->>Reg: getBeanNamesForType(VenueOperations.class)
+    Reg-->>Factory: ["venueService"]
+    Factory->>Scope: get("venueService", objectFactory)
+    Note over Factory: beansInCreation.add("venueService")
+    Factory->>Creator: createInstance(venueService)
+    Creator->>Factory: resolveDependency(VenueStore.class, null)
+    Note over Factory: 内部递归不经 MetricsBeanFactory\nbeansInCreation.add("venueStore")
+    Factory->>Scope: get("venueStore", objectFactory)
+    Factory->>Creator: createInstance(venueStore)
+    Creator-->>Factory: rawVenueStore
+    Factory->>Life: invokeInitMethods(rawVenueStore)
+    Factory-->>Creator: exposedVenueStore (已入单例缓存与销毁列表)
+    Creator-->>Factory: rawVenueService
+    Factory->>Life: invokeInitMethods(rawVenueService)
+    Factory->>Proxy: requiresProxy / createProxy(rawVenueService)
+    Proxy-->>Factory: proxyVenueService
+    Note over Factory: 记录 ManagedSingleton(raw, proxy)\nbeansInCreation.remove("venueService")
+    Scope-->>Factory: 缓存并返回 proxyVenueService
+    Factory-->>Metrics: proxyVenueService
+    Note over Metrics: successfulRequests++
+    Metrics-->>Ctx: proxyVenueService
+    Ctx-->>Client: VenueOperations (代理对象)

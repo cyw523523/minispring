@@ -1,0 +1,19 @@
+flowchart TB
+    App["业务应用 / 测试用例"] --> Context["MiniApplicationContext (外观模式 + AutoCloseable)\n状态机: NEW -> RUNNING -> CLOSED"]
+
+    Context --> Registry["BeanDefinitionRegistry\n(DefaultBeanDefinitionRegistry)"]
+    Context --> Scanner["ComponentScanner\n(DirectoryComponentScanner 选做)"]
+    Context --> Metrics["MetricsBeanFactory (装饰器模式)\n统计对外 total/success/failed"]
+
+    Scanner -.->|统一写入 BeanDefinition| Registry
+    Metrics -->|组合委托| Factory["DefaultBeanFactory (实现 BeanFactory)"]
+
+    Factory --> Registry
+    Factory --> Scope["Scope (策略模式)\nSingletonScope / PrototypeScope"]
+    Factory --> Creator["BeanCreator (工厂思想)\nReflectiveBeanCreator"]
+    Factory --> Lifecycle["LifecycleManager\n@Init / 逆序 @Destroy 原始目标"]
+    Factory --> Proxy["ProxyFactory (代理模式)\nJdkProxyFactory"]
+
+    Creator -.->|内部递归 DependencyResolver\n不经 MetricsBeanFactory| Factory
+    Proxy --> Chain["MethodInterceptor (责任链模式)\nLoggingInterceptor -> TimingInterceptor"]
+    Chain --> Recorder["InvocationRecorder (可观察断言轨迹)"]
