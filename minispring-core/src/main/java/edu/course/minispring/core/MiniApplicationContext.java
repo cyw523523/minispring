@@ -1,7 +1,7 @@
 package edu.course.minispring.core;
 
 import edu.course.minispring.aop.InvocationRecorder;
-import edu.course.minispring.aop.NoOpProxyFactory;
+import edu.course.minispring.aop.JdkProxyFactory;
 import edu.course.minispring.aop.ProxyFactory;
 import edu.course.minispring.core.exception.ContainerStateException;
 import edu.course.minispring.metrics.MetricsBeanFactory;
@@ -35,8 +35,7 @@ public class MiniApplicationContext implements AutoCloseable {
     }
 
     public MiniApplicationContext(InvocationRecorder invocationRecorder) {
-        // TODO(成员 2 合龙时): 将 NoOpProxyFactory 替换为 new JdkProxyFactory(invocationRecorder)
-        this(invocationRecorder, new NoOpProxyFactory(), new DirectoryComponentScanner());
+        this(invocationRecorder, new JdkProxyFactory(invocationRecorder), new DirectoryComponentScanner());
     }
 
     public MiniApplicationContext(
