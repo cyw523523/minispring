@@ -30,16 +30,16 @@ MiniSpring 的切分方式是：
 
 | 操作 / 条件 | 输入与判定 | 计算结果 | 不变量 | 验证用例 |
 | :--- | :--- | :--- | :--- | :--- |
-| 是否需要代理 `requiresProxy(c)` | 遍历 `c.getMethods()`，存在「非接口声明、非 `static`、带 `@Monitored`」的方法 | `true`，容器才会调用 `createProxy` | 未标注类零开销，不进代理分支 | T10, T11-Ext2 |
-| 创建代理 `createProxy(target, c)` | $c$ 的类层次（含父类）实现的全部接口集合 $I_c$ | $I_c=\varnothing$ 且存在 `@Monitored` ⇒ 抛 `AopProxyException`；否则 `Proxy.newProxyInstance(c.getClassLoader(), I_c, handler)` | 绝不使用 CGLIB/字节码增强库 | T09, T11-Ext |
-| 方法分派 | 代理收到接口方法 $m$ | `Object` 方法（`equals/hashCode/toString`）直接委托原始目标；否则用同名同参 `c.getMethod` 映射到实现类方法 $m'$ | 映射不到或 $m'$ 未标注 ⇒ **直接放行**，不建链、不记轨迹 | T10, T11-Ext2 |
+| 是否需要代理 `requiresProxy(c)` | 遍历 `c.getMethods()`，存在「非接口声明、非 `static`、带 `@Monitored`」的方法 | `true`，容器才会调用 `createProxy` | 未标注类零开销，不进代理分支 | T09, E05 |
+| 创建代理 `createProxy(target, c)` | $c$ 的类层次（含父类）实现的全部接口集合 $I_c$ | $I_c=\varnothing$ 且存在 `@Monitored` ⇒ 抛 `AopProxyException`；否则 `Proxy.newProxyInstance(c.getClassLoader(), I_c, handler)` | 绝不使用 CGLIB/字节码增强库 | T11, E05 |
+| 方法分派 | 代理收到接口方法 $m$ | `Object` 方法（`equals/hashCode/toString`）直接委托原始目标；否则用同名同参 `c.getMethod` 映射到实现类方法 $m'$ | 映射不到或 $m'$ 未标注 ⇒ **直接放行**，不建链、不记轨迹 | T09 |
 | 链推进 `proceed()` | $i < |L|$ | 取 $L[i]$，$i \mathrel{+}= 1$，调用 `interceptor.invoke(this)`（递归推进） | 每次调用新建上下文，$i$ 从 0 开始 | T09 |
-| 链尾执行目标 | $i = |L|$ 且 $\text{done}=\text{false}$ | 先记 `TARGET`，再 `method.invoke(target, args)`，置 $\text{done}=\text{true}$ | **目标方法单次调用只执行一次**；$\text{done}=\text{true}$ 后再 `proceed()` 抛 `IllegalStateException` | T09, T09-Ext |
+| 链尾执行目标 | $i = |L|$ 且 $\text{done}=\text{false}$ | 先记 `TARGET`，再 `method.invoke(target, args)`，置 $\text{done}=\text{true}$ | **目标方法单次调用只执行一次**；$\text{done}=\text{true}$ 后再 `proceed()` 抛 `IllegalStateException` | T09, T09 补充 |
 | 正常返回 | 目标返回 $v$ | `TIMER_END(duration, null)`、`LOG_EXIT(null)` 依次写入 | 五段轨迹齐全且顺序固定 | T09 |
-| 目标抛异常 | 目标抛 $e$ | `InvocationTargetException` 解包后**原样** `throw e`；`TIMER_END(duration, e)`、`LOG_EXIT(e)` 在 `finally` 中写入 | 调用方收到同一异常实例，绝不包装成框架异常 | T11 |
-| 对外取 Bean `getBean(name)` | 装饰器入口 | `total++`，成功 `success++`，失败 `failed++` 并原样抛出 | `total == success + failed` | T12, T12-Ext |
-| 按类型取 Bean `getBean(T)` | 装饰器入口 | 同上，仅计 1 次；内部委托**不再次经过装饰器** | 不重复计数 | T13 |
-| 统计快照 `getStats()` | 任意时刻 | 返回新的不可变 `BeanAccessStats` | 读取本身不计入统计，历史快照不随后续访问改变 | T13-Ext2 |
+| 目标抛异常 | 目标抛 $e$ | `InvocationTargetException` 解包后**原样** `throw e`；`TIMER_END(duration, e)`、`LOG_EXIT(e)` 在 `finally` 中写入 | 调用方收到同一异常实例，绝不包装成框架异常 | T10 |
+| 对外取 Bean `getBean(name)` | 装饰器入口 | `total++`，成功 `success++`，失败 `failed++` 并原样抛出 | `total == success + failed` | T12 |
+| 按类型取 Bean `getBean(T)` | 装饰器入口 | 同上，仅计 1 次；内部委托**不再次经过装饰器** | 不重复计数 | T12, T13 |
+| 统计快照 `getStats()` | 任意时刻 | 返回新的不可变 `BeanAccessStats` | 读取本身不计入统计，历史快照不随后续访问改变 | T12 |
 
 ---
 
@@ -165,25 +165,25 @@ sequenceDiagram
 
 ## 7. 验收用例与实测结果（T09–T13）
 
+> 编号与 `TASKS.md`/任务书及 5 号 `AopMetricsAcceptanceTest` 严格对齐：**T09** 拦截顺序与未标注放行、**T10** 异常原样传播与 `finally` 退出、**T11** 注入仍为代理且按实现类获取失败、**T12** 访问统计、**T13** 递归不计数与装饰器语义不变；异常场景沿用 5 号的 **E05** 编号。
+
 | 用例 | 断言要点 | 测试类 |
 | :--- | :--- | :--- |
-| T09 | 轨迹严格等于 `[LOG_ENTER, TIMER_START, TARGET, TIMER_END, LOG_EXIT]`；目标方法计数为 1；`TIMER_END` 携带真实耗时 | `AopInterceptorChainTest`（T09） |
-| T09-Ext | 单次上下文重复 `proceed()` 抛 `IllegalStateException`，目标不再执行、不再产生轨迹 | `AopInterceptorChainTest`（T09-Ext） |
-| T10 | 未标注方法直接放行，`recorder.getPhases()` 为空 | `AopInterceptorChainTest`（T10） |
-| T11 | 异常**同一实例**传播；异常路径下 `TIMER_END` / `LOG_EXIT` 仍写入且携带该异常 | `AopInterceptorChainTest`（T11） |
-| T11-Ext | 有 `@Monitored` 但无接口时 `AopProxyException`，消息含类名与 `interface` | `AopInterceptorChainTest`（T11-Ext） |
-| T11-Ext2 | `Object` 方法委托原始目标、不进拦截链；接口本身不构成代理依据 | `AopInterceptorChainTest`（T11-Ext2） |
-| T12 | 两种对外入口各计 1 次；`total == success + failed` | `MetricsDecoratorTest`（T12） |
-| T12-Ext | 失败计数 +1 且异常原样抛出 | `MetricsDecoratorTest`（T12-Ext） |
-| T13 | `getBean(Class)` 只计 1 次（不重复计数） | `MetricsDecoratorTest`（T13） |
-| T13-Ext | 构造器依赖的内部递归解析不计入统计 | `MetricsDecoratorTest`（T13-Ext） |
-| T13-Ext2 | `getStats()` 快照不可变且不自增计数 | `MetricsDecoratorTest`（T13-Ext2） |
-| T13-Ext3 | 装饰后作用域语义不变（singleton 同实例 / prototype 每次新实例） | `MetricsDecoratorTest`（T13-Ext3） |
-| T13-Ext4 | 容器 `getBeanAccessStats()` 完整暴露装饰器统计 | `MetricsDecoratorTest`（T13-Ext4） |
-| 合龙集成 | 容器对外暴露 `$Proxy`；按实现类取已代理 Bean 抛 `BeanCreationException`；`close()` 对**原始目标**执行 `@Destroy` | `AopContainerIntegrationTest` |
+| **T09** | 轨迹严格等于 `[LOG_ENTER, TIMER_START, TARGET, TIMER_END, LOG_EXIT]`；目标方法计数为 1；`TIMER_END` 携带真实耗时 | `AopInterceptorChainTest`、`AopMetricsAcceptanceTest`（5 号） |
+| T09 | 未标注 `@Monitored` 的方法直接放行，`recorder.getPhases()` 为空 | `AopInterceptorChainTest`、`AopMetricsAcceptanceTest`（5 号） |
+| T09 补充 | 单次上下文重复 `proceed()` 抛 `IllegalStateException`，目标不再执行、不再产生轨迹 | `AopInterceptorChainTest` |
+| T09 补充 | `Object` 方法委托原始目标、不进拦截链；接口本身不构成代理依据 | `AopInterceptorChainTest` |
+| **T10** | 异常**同一实例**传播；异常路径下 `TIMER_END` / `LOG_EXIT` 仍写入且携带该异常 | `AopInterceptorChainTest`、`AopMetricsAcceptanceTest`（5 号） |
+| **T11** | 注入到其他 Bean 的仍是接口代理；按实现类获取已代理 Bean 抛 `BeanCreationException` | `AopContainerIntegrationTest`、`AopMetricsAcceptanceTest`（5 号） |
+| T11 补充 | 容器对外暴露 `$Proxy`；`close()` 对**原始目标**执行一次 `@Destroy` | `AopContainerIntegrationTest` |
+| **E05** | 有 `@Monitored` 但无接口时 `AopProxyException`，消息含类名与 `interface` | `AopInterceptorChainTest`、`FrameworkExceptionAcceptanceTest`（5 号） |
+| **T12** | 两种对外入口各计 1 次；失败计数 +1 且异常原样抛出；`total == success + failed` | `MetricsDecoratorTest`、`AopMetricsAcceptanceTest`（5 号） |
+| T12 补充 | `getStats()` 快照不可变且不自增计数；容器 `getBeanAccessStats()` 完整暴露统计 | `MetricsDecoratorTest` |
+| **T13** | `getBean(Class)` 只计 1 次（不重复计数）；构造器依赖的内部递归解析不计入统计 | `MetricsDecoratorTest`、`AopMetricsAcceptanceTest`（5 号） |
+| T13 补充 | 装饰后作用域语义不变（singleton 同实例 / prototype 每次新实例）、代理语义不变 | `MetricsDecoratorTest`、`AopMetricsAcceptanceTest`（5 号） |
 | 架构门禁 | `aop/` 与 `metrics/` 零业务依赖、零第三方容器/字节码库；代理类名位于 `jdk.proxy`；`@Monitored` 为 `RUNTIME` | `AopArchitectureGuardTest` |
 
-`mvn clean verify` 实测（本机 JDK 21.0.10 / Maven 3.9.15）：
+`mvn clean verify` 实测（本机 JDK 21.0.10 / Maven 3.9.15，提交 `80551ba`）：
 
 ```
 minispring-core   : Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
@@ -196,12 +196,14 @@ minispring-tests  : Tests run: 24, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
+> 上表是本分支（成员 2 交付范围）的实测记录。合入 `main` 后的全项目汇总数字（T01–T18、E01–E05 与两套业务用例）由 5 号在 `docs/06-patterns-and-tests.md` 统一登记，避免同一份文档里出现重复且易失真的计数。
+
 ---
 
-## 8. 已知限制与合龙待办
+## 8. 已知限制与合龙状态
 
 1. **仅支持接口代理**：类未实现任何接口时无法增强（`AopProxyException`），与任务书 §3.2 一致。
 2. **不支持自调用增强**：`this.xxx()` 直接走原始对象，绕过代理；这是 JDK 代理的固有边界，任务书明确不做。
 3. **拦截器顺序不可配置**：日志外层、计时内层为硬编码固定顺序，不提供 `@Order`。
 4. **`@Monitored` 只识别实现类方法**：接口方法标注不生效（ADR-03）。
-5. **合龙待办（未完成，需 1 号 授权）**：`MiniApplicationContext` 默认构造器仍写死 `new NoOpProxyFactory()`（该类第 38–39 行留有待办注释），因此业务方通过 `new MiniApplicationContext()` 启动时**暂时拿不到代理**，`@Monitored` 不生效。现阶段 `AopContainerIntegrationTest` 使用三参构造器显式注入 `JdkProxyFactory` 验证代理语义，不越权修改 `core/` 包。待 1 号 确认后，将该行替换为 `new JdkProxyFactory(invocationRecorder)` 即完成合龙，业务模块无需任何改动。
+5. **合龙已完成**：`MiniApplicationContext` 默认构造器已接上 `new JdkProxyFactory(invocationRecorder)`（提交 `b1c1ad9`，1 号 在 PR #1 合并后完成），业务方直接 `new MiniApplicationContext()` 即可获得 `@Monitored` 代理，业务模块零改动。`AopContainerIntegrationTest` 保留三参构造器写法，用于单独验证「显式注入自定义 `ProxyFactory`」这条扩展路径。
