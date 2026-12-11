@@ -79,8 +79,8 @@ public class MetricsDecoratorTest {
     }
 
     @Test
-    @DisplayName("T12-Ext: 失败调用计入 failedRequests 且异常原样抛出，不变式依然成立")
-    void t12ExtraFailureCountedAndExceptionRethrown() {
+    @DisplayName("T12: 失败调用计入 failedRequests 且异常原样抛出，不变式依然成立")
+    void t12FailureCountedAndExceptionRethrown() {
         MetricsBeanFactory metrics = freshDecorator();
 
         NoSuchBeanDefinitionException ex = assertThrows(
@@ -102,8 +102,8 @@ public class MetricsDecoratorTest {
     }
 
     @Test
-    @DisplayName("T13-Ext: 构造器依赖的内部递归解析不计入对外统计")
-    void t13ExtraInternalRecursiveResolutionIsNotCounted() {
+    @DisplayName("T13: 构造器依赖的内部递归解析不计入对外统计")
+    void t13InternalRecursiveResolutionIsNotCounted() {
         MetricsBeanFactory metrics = freshDecorator();
 
         EchoConsumer consumer = metrics.getBean(EchoConsumer.class);
@@ -112,8 +112,8 @@ public class MetricsDecoratorTest {
     }
 
     @Test
-    @DisplayName("T13-Ext2: getStats() 返回不可变快照且本身不增加计数")
-    void t13ExtraStatsSnapshotIsImmutableAndNotCounted() {
+    @DisplayName("T12: getStats() 返回不可变快照且本身不增加计数")
+    void t12StatsSnapshotIsImmutableAndNotCounted() {
         MetricsBeanFactory metrics = freshDecorator();
         metrics.getBean("echo");
 
@@ -127,8 +127,8 @@ public class MetricsDecoratorTest {
     }
 
     @Test
-    @DisplayName("T13-Ext3: 装饰器不改变作用域语义（singleton 同一实例、prototype 每次新实例）")
-    void t13ExtraDecoratorPreservesScopeSemantics() {
+    @DisplayName("T13: 装饰器不改变作用域语义（singleton 同一实例、prototype 每次新实例）")
+    void t13DecoratorPreservesScopeSemantics() {
         MetricsBeanFactory metrics = freshDecorator();
 
         assertSame(metrics.getBean("echo"), metrics.getBean("echo"), "singleton 必须保持同一实例");
@@ -138,8 +138,8 @@ public class MetricsDecoratorTest {
     }
 
     @Test
-    @DisplayName("T13-Ext4: MiniApplicationContext 对外统计经由装饰器完整暴露")
-    void t13ExtraContextExposesDecoratedStats() {
+    @DisplayName("T12/T13: MiniApplicationContext 对外统计经由装饰器完整暴露")
+    void t12ContextExposesDecoratedStats() {
         try (MiniApplicationContext ctx = new MiniApplicationContext()) {
             ctx.register("echo", EchoService.class, ScopeType.SINGLETON);
             ctx.start();

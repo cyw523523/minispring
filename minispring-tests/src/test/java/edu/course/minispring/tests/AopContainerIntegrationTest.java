@@ -85,7 +85,7 @@ public class AopContainerIntegrationTest {
     }
 
     @Test
-    @DisplayName("T09-集成: 容器对外暴露 JDK 代理，@Monitored 方法产生固定顺序轨迹，未标注方法零轨迹")
+    @DisplayName("T11: 容器对外暴露 JDK 代理，@Monitored 方法产生固定顺序轨迹，未标注方法零轨迹")
     void containerExposesProxyAndTracesMonitoredCall() {
         InvocationRecorder recorder = new InvocationRecorder();
         try (MiniApplicationContext ctx = contextWith(recorder)) {
@@ -109,7 +109,7 @@ public class AopContainerIntegrationTest {
     }
 
     @Test
-    @DisplayName("T09-集成-Ext: 已代理 Bean 按实现类类型获取必须明确报错，且 @Destroy 作用于原始目标对象")
+    @DisplayName("T11: 已代理 Bean 按实现类类型获取必须明确报错，且 @Destroy 作用于原始目标对象")
     void proxiedBeanRejectsConcreteTypeLookupAndDestroysRawTarget() {
         InvocationRecorder recorder = new InvocationRecorder();
         MiniApplicationContext ctx = contextWith(recorder);
