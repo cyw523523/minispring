@@ -1,0 +1,52 @@
+sequenceDiagram
+    autonumber
+    actor Client as 业务调用方
+    participant Ctx as MiniApplicationContext
+    participant Metrics as MetricsBeanFactory
+    participant Proxy as 代理对象 $Proxy
+    participant Inv as DefaultMethodInvocation
+    participant Log as LoggingInterceptor
+    participant Time as TimingInterceptor
+    participant Rec as InvocationRecorder
+    participant Target as 原始目标对象 rawTarget
+
+    Client->>Ctx: getBean(VenueOperations.class)
+    Ctx->>Metrics: getBean(VenueOperations.class)
+    Note over Metrics: totalRequests++ / successfulRequests++（仅本次对外请求计 1 次）
+    Metrics->>Ctx: 委托 DefaultBeanFactory 内部查找
+    Ctx-->>Client: 业务接口代理对象（SingletonScope 缓存）
+
+    Client->>Proxy: reserve("A01", "体育馆", "leader")
+    Proxy->>Proxy: 接口方法 -> 实现类方法映射（getMethod 同名同参）
+    alt 映射到的实现类方法未标注 @Monitored
+        Proxy->>Target: 反射直接调用（不建链、不记轨迹）
+        Target-->>Proxy: 返回值
+        Proxy-->>Client: 返回值
+    else 实现类方法标注 @Monitored
+        Proxy->>Inv: new DefaultMethodInvocation(target, method, args, [Log, Time], recorder)
+        Inv->>Log: invoke(invocation)
+        Log->>Rec: LOG_ENTER
+        Log->>Inv: proceed()
+        Inv->>Time: invoke(invocation)
+        Time->>Rec: TIMER_START
+        Time->>Inv: proceed()
+        Inv->>Rec: TARGET
+        Inv->>Target: method.invoke(target, args)
+        alt 目标方法正常返回
+            Target-->>Inv: 返回值
+            Inv-->>Time: 返回值
+            Time->>Rec: TIMER_END(durationNanos, error = null)  [finally]
+            Time-->>Log: 返回值
+            Log->>Rec: LOG_EXIT(error = null)  [finally]
+            Log-->>Proxy: 返回值
+            Proxy-->>Client: 返回值
+        else 目标方法抛出运行时异常
+            Target--xInv: 业务异常实例
+            Inv-->>Time: throw 原异常（不包装）
+            Time->>Rec: TIMER_END(durationNanos, error = 原异常)  [finally]
+            Time-->>Log: throw 原异常
+            Log->>Rec: LOG_EXIT(error = 原异常)  [finally]
+            Log-->>Proxy: throw 原异常
+            Proxy-->>Client: throw 原异常（调用方收到同一实例）
+        end
+    end
