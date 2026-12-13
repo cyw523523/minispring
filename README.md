@@ -32,14 +32,32 @@ minispring-project/
 mvn clean verify
 ```
 
-> 说明：执行后会依次编译全部模块并运行 `minispring-tests` 中的全部自动化测试。
+完整验收需要同时具备场地、通知和图书领域实现。`minispring-tests` 会先编译全部测试，若缺少 `Book`、`BorrowRejectedException` 等类，请检查当前分支是否已包含成员 4 的图书实现。
 
 ## 4. 业务演示方法
 
-> （待成员 3、成员 4 完成演示入口后补充精确的 `mvn exec:java` 或 `java -cp` 运行命令）
+在仓库根目录用 PowerShell 执行以下命令。Linux 和 macOS 请把类路径中的分号换成冒号。演示使用编译目录，图书组件扫描需要能读取目录中的 `.class` 文件。
 
-- 场地登记演示（V01–V02）：待补充
-- 图书借阅与短信适配演示（L01–L08）：待补充
+### 场地登记
+
+```powershell
+mvn -pl demo-venue -am clean verify
+java "-Dstdout.encoding=UTF-8" -cp "minispring-core/target/classes;demo-venue/target/classes" edu.course.venue.VenueDemo
+```
+
+登记回执为 `场地已登记:A-801:教学楼 201`。邮件记录中应有小林收到的同一条回执，校内通知列表为空。两次按接口获取的是同一个代理，调用轨迹依次为 `LOG_ENTER → TIMER_START → TARGET → TIMER_END → LOG_EXIT`。
+
+### 图书借还与通知切换
+
+需要成员 4 的图书实现。入口放在 `src/demo/java`，使用 JDK 21 源文件模式启动。两次运行各自创建独立容器。
+
+```powershell
+mvn -pl demo-library -am clean verify
+java "-Dstdout.encoding=UTF-8" -cp "minispring-core/target/classes;demo-library/target/classes" demo-library/src/demo/java/edu/course/library/notice/LibraryDemo.java email
+java "-Dstdout.encoding=UTF-8" -cp "minispring-core/target/classes;demo-library/target/classes" demo-library/src/demo/java/edu/course/library/notice/LibraryDemo.java sms
+```
+
+学生 S-001 借出 B-001，借期 14 天，审计一次。两次演示分别输出一条邮件和一条成功短信，归还后状态恢复为 `AVAILABLE`。短信失败路径由 `LibraryBusinessAcceptanceTest` 验证。
 
 ## 5. 已知限制与边界声明
 
