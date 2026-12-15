@@ -1,0 +1,16 @@
+flowchart TB
+    tests["minispring-tests"]
+    venue["demo-venue"]
+    library["demo-library"]
+    core["minispring-core"]
+    tests --> venue
+    tests --> library
+    tests --> core
+    venue --> core
+    library --> core
+    classDef test fill:#e0e7ff,stroke:#4338ca
+    classDef app fill:#d1fae5,stroke:#047857
+    classDef base fill:#0f2942,color:#fff,stroke:#0f2942
+    class tests test
+    class venue,library app
+    class core base
