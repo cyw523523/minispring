@@ -1,82 +1,79 @@
-# 设计模式应用与测试结果
+# 十一处设计模式应用矩阵、测试验收结果与 AI 辅助开发说明
 
-## 一、测试的组织与运行方式
+## 一、十一处常用设计模式应用总矩阵（严格对齐任务书第 5 节）
 
-测试集中在 `minispring-tests` 模块，使用 JUnit 5 编写、Maven Surefire 执行。测试不引入 Mockito 等模拟框架，所有替身（记录器、内存目录、可观察通知对象）均为手写实现，目的是让调用次数和调用内容可以被直接断言，而不是依赖框架隐式行为。
+本项目完整落地任务书规定的**十一处必做应用**（框架层 6 处 + 业务层 5 处），覆盖十类常用设计思想，每处均对应真实工程变化点并通过自动化测试提供可观察证据：
 
-测试分为六组，共 47 个测试方法：
+| 序号 | 层次 | 模式 / 思想 | 解决的真实问题 | 关键类与接口 | 一次可观察执行过程 | 替代方案与收益/代价 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | 框架 | **工厂思想** | 容器编译期未知业务类，需在运行时通用创建并装配 Bean | `BeanCreator`、`ReflectiveBeanCreator` | `getBean("venueService")` 校验唯一 `public` 构造器 → 递归解析参数 → 反射 `newInstance` | 替代方案：硬编码 `switch(name)` 创建；收益：接入新业务时框架零修改；代价：构造器错误延后至运行时校验 |
+| 2 | 框架 | **策略模式** | `SINGLETON` 与 `PROTOTYPE` 缓存与实例创建规则不同 | `Scope`、`SingletonScope`、`PrototypeScope` | `DefaultBeanFactory` 按 `ScopeType` 分派：`SingletonScope` 复用缓存（T02），`PrototypeScope` 每次新建（T03） | 替代方案：在工厂中写满 `if/else`；收益：作用域策略独立演化；代价：增加轻量策略类 |
+| 3 | 框架 | **外观模式** | 屏蔽注册表、工厂、装饰器、扫描器与销毁器协作细节 | `MiniApplicationContext` | 应用统一经 `try-with-resources` 顺序调用 `register`/`scan`/`start`/`getBean`/`getBeanAccessStats`/`close` | 替代方案：调用方手工拼装各子系统；收益：统一入口并由状态机强制守卫合法生命周期；代价：对外 API 需提前冻结 |
+| 4 | 框架 | **代理模式** | 不修改业务类源码即可为 `@Monitored` 方法附加增强 | `ProxyFactory`、`JdkProxyFactory`、JDK `Proxy` | `createProxy` 生成实现业务接口的 `$Proxy`；经接口注入与调用触发增强，按具体类获取明确报错（T11） | 替代方案：手写静态代理类或业务类侵入埋点；收益：业务零侵入、通用适配任意接口；代价：仅支持接口方法，不支持自调用 |
+| 5 | 框架 | **责任链模式** | 多种增强逻辑按固定嵌套顺序执行并保证异常退出语义 | `MethodInterceptor`、`MethodInvocation`、`DefaultMethodInvocation`、`LoggingInterceptor`、`TimingInterceptor` | 每次代理调用新建上下文，`proceed()` 依次推进 `LOG_ENTER → TIMER_START → TARGET → TIMER_END → LOG_EXIT`（T09/T10） | 替代方案：硬编码顺序调用两个函数；收益：拦截器可插拔组合且 `finally` 嵌套清晰；代价：每次调用多一次上下文对象分配 |
+| 6 | 框架 | **装饰器模式** | 无侵入统计对外 `getBean` 成功/失败次数，不污染核心工厂 | `BeanFactory`、`MetricsBeanFactory`、`BeanAccessStats` | 包装 `DefaultBeanFactory`，对外 `getBean(String)` 与 `getBean(Class)` 各计 1 次，内部递归不计数（T12/T13） | 替代方案：在 `DefaultBeanFactory` 塞入计数字段；收益：职责纯粹、不改创建与作用域语义；代价：需严防内外层互相委托导致双计数 |
+| 7 | 业务 | **策略模式** | 学生（14 天）与教师（30 天）适用不同借期规则 | `BorrowPolicy`、`StudentBorrowPolicy`、`TeacherBorrowPolicy`、`BorrowPolicyRouter` | `BorrowPolicyRouter.policyFor(readerType)` 从 `EnumMap` 路由策略返回 `14` 或 `30`（T15、L01/L02） | 替代方案：在服务中 `if/else` 判身份；收益：新增读者身份不改借阅主流程；代价：小类数量增多 |
+| 8 | 业务 | **状态模式** | 图书三态 `AVAILABLE`/`BORROWED`/`MAINTENANCE` 决定合法操作与迁移 | `Book`、`BookState`、`BaseBookState`、`AvailableState`、`BorrowedState`、`MaintenanceState` | `book.borrow()`/`returnBook()` 委托当前 `BookState`，非法迁移由 `BaseBookState` 抛 `BorrowRejectedException` 且零副作用（T15、L03–L05） | 替代方案：枚举 + `switch` 写在服务类；收益：消除巨型分支、状态不变式内聚；代价：需维护 4 个状态类 |
+| 9 | 业务 | **模板方法模式** | 借阅主流程步骤固定，同时允许子类扩展提交后钩子 | `AbstractBorrowWorkflow`（`final execute`）、`StandardBorrowWorkflow`（覆写 `afterBorrowCommitted`） | 固定执行 `validate → locate → resolvePolicy → commitBorrow → afterBorrowCommitted → publish` | 替代方案：全部平铺进 `LibraryService`；收益：冻结不变量顺序同时保留可观察扩展点；代价：引入继承层次 |
+| 10 | 业务 | **观察者模式** | 借阅成功后的通知与审计逻辑与借阅主流程解耦 | `BorrowSucceededEvent`、`BorrowEventListener`、`BorrowEventPublisher`、`NoticeListener`、`AuditListener` | 仅借阅成功时同步广播 1 次事件，两监听器各执行 1 次；失败绝不发布（T16） | 替代方案：在流程末尾硬编码调用通知和审计；收益：增删订阅者不改借阅流程；代价：同步调用链需注意异常传播 |
+| 11 | 业务 | **适配器模式** | 不可修改签名的 `LegacySmsClient.pushText` 与 `NoticeSender.send` 不兼容 | `NoticeSender`、`LegacySmsClient`、`SmsNoticeAdapter`、`NoticeSendException` | `SmsNoticeAdapter.send` 委托 `pushText`，返回 `false` 映射为 `NoticeSendException`；切换渠道零改主流程（T17/T18/L07/L08） | 替代方案：修改第三方类或在监听器写渠道分支；收益：变化严格限制在适配层；代价：多一层转发封装 |
 
-| 测试类 | 覆盖编号 | 方法数 | 层次 |
-|---|---|---|---|
-| FrameworkCoreAcceptanceTest | T01–T08 | 12 | 框架核心 |
-| AopMetricsAcceptanceTest | T09–T13 | 6 | 框架核心 |
-| FrameworkExceptionAcceptanceTest | E01–E05 | 5 | 框架异常 |
-| VenueIntegrationAcceptanceTest | T14、V01–V02 | 3 | 业务装配 |
-| LibraryBusinessAcceptanceTest | T15–T17、L08 | 8 | 业务规则 |
-| LibraryIntegrationAcceptanceTest | T18、L01–L07 | 8 | 业务装配 |
-| 基线测试（成员 1 提交） | 模块与接口守护 | 5 | 结构约束 |
+> **关键混淆点辨析**：Bean 的 `SINGLETON`/`PROTOTYPE` 作用域不等同于 GoF Singleton/Prototype 模式（前者是容器级生命周期管理策略）；`BookStatus` 仅作只读标识，真实流转由 `BookState` 多态对象完成而非 `enum + switch`；`MetricsBeanFactory`（装饰器）在同接口外层透明叠加统计职责，而 `JdkProxyFactory`（代理）对任意业务接口提供横切拦截控制。
 
-运行方式：在仓库根目录执行 `mvn clean verify`，或执行 `sh verify.sh`（Windows 用 `verify.ps1`），脚本会打印每个测试类的用例数、失败数和错误数。
+---
 
-## 二、框架核心测试（T01–T13、E01–E05）
+## 二、测试组织与真实执行结果
 
-| 编号 | 验证内容 | 关键断言 |
-|---|---|---|
-| T01 | 注册后按名称与业务接口类型获取 | 两次获取均非空，且类型可赋值给接口 |
-| T02 | 单例语义 | 两次获取为同一引用，构造与初始化各执行一次 |
-| T03 | 原型语义 | 两次获取为不同实例，每次均执行初始化 |
-| T04 | 构造器依赖解析 | 依赖对象已注入，单例依赖被复用 |
-| T05 | 同类型多候选择歧义 | 抛出 NoUniqueBeanDefinitionException |
-| T06 | 限定符选择依赖 | 按名称选中实现；名称不存在或类型不兼容时明确失败 |
-| T07 | 构造器循环依赖 | 抛出 CircularDependencyException，消息包含完整依赖路径，创建标记复位 |
-| T08 | 生命周期 | 初始化与销毁各一次；单例逆序销毁；原型不由容器销毁；单个销毁失败不阻断其余清理；重复关闭幂等 |
-| T09 | 拦截器顺序 | 日志在外层、计时在内层，目标方法只执行一次，未标注方法不拦截 |
-| T10 | 异常传播 | 目标异常原样抛出，两层拦截器的退出动作仍通过 finally 执行 |
-| T11 | 代理注入 | 注入对象为代理；按实现类获取明确失败 |
-| T12 | 访问统计 | 两次成功一次失败，计数守恒，异常不被吞掉 |
-| T13 | 统计口径 | 构造器递归解析不计入对外请求；装饰器不改变作用域与代理语义 |
-| E01 | 重复注册 | 立即失败且不覆盖原定义 |
-| E02 | 缺失 Bean 或缺失依赖 | 明确报告，不静默创建、不注入空值 |
-| E03 | 多个 public 构造器 | 明确失败 |
-| E04 | 关闭后获取、启动后注册 | 均被拒绝 |
-| E05 | 标注监控但未实现接口 | 抛出 AopProxyException |
+### 2.1 测试分层与运行命令
 
-## 三、业务验收测试（T14–T18、V、L）
+测试分为框架核心单元/门禁测试、业务单元测试和端到端集成测试，全部使用 JUnit 5 + 手写可观察记录器/测试替身，不引入 Mockito，不依赖 `System.out.println` 断言：
 
-| 编号 | 验证内容 | 关键断言 |
-|---|---|---|
-| T14 | 场地登记经容器装配 | 回执、登记条数、通知正文正确，监控增强生效 |
-| V01 | 场地登记完整场景 | 登记 A-801、教学楼 201、小林，三条结果一致 |
-| V02 | 场地服务作用域 | 两次获取为同一实例且确为代理 |
-| T15 | 借期与状态转换 | 学生 14 天、教师 30 天；借出转 BORROWED；不可借状态拒绝且状态与记录不变；归还恢复 AVAILABLE |
-| T16 | 事件发布 | 成功只发布一次，通知与审计各一次；失败不发布事件 |
-| T17 | 短信适配器 | 调用第三方推送一次，成功返回真值 |
-| T18 | 图书借阅容器装配 | 不修改框架即可装配两套业务，AOP 仍生效 |
-| L01–L07 | 图书借阅端到端 | 借阅、拒绝、归还、监控轨迹、切换短信渠道 |
-| L08 | 第三方推送失败 | 适配器抛出可识别的通知异常 |
+- **构建与全量验证命令**：`mvn clean verify`（或运行仓库自带的一键脚本 `powershell -ExecutionPolicy Bypass -File .\verify.ps1` / `sh verify.sh`）
+- **实测环境**：Windows 11，JDK 25（Maven 编译锁定 `--release 21` 字节码，且在成员 2 本机 JDK 21.0.10 同步验证通过），Maven 3.9.12，JUnit Jupiter 5.11.4，Surefire 3.5.2
 
-## 四、当前执行情况
+### 2.2 全量测试套件真实执行统计（主干提交 `6294e02` 及后续文档同步）
 
-以提交 126d091 为基准，`minispring-core` 的 14 个测试全部通过；`minispring-tests` 中 T01–T08、E01–E04 与基线测试通过。T09–T13、E05 尚未通过，原因是动态代理与访问统计仍是占位实现；T14–T18 与 L 系列依赖的业务类尚未提交，测试模块暂时无法编译。上述状态属于按测试先行推进的中间结果，随成员 2、3、4 的实现合入后逐项转为通过，最终结果以 `sh verify.sh` 的输出为准。
+| 模块 | 测试类 | 覆盖编号 / 职责 | 用例数 | 失败 | 错误 | 跳过 | 结果 |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `minispring-core` | `IoCCoreUnitTest` | T01–T08、异常与代理目标分离单测 | 11 | 0 | 0 | 0 | PASS |
+| `minispring-core` | `ComponentScannerUnitTest` | `@Component` 目录扫描专项验证 | 3 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `BaselineArchitectureAndContractTest` | 解耦红线、注解元信息、短信签名、状态机 | 5 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `FrameworkCoreAcceptanceTest` | **T01–T08**（容器核心验收） | 12 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `AopMetricsAcceptanceTest` | **T09–T13**（代理、拦截链、装饰器验收） | 6 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `FrameworkExceptionAcceptanceTest` | **E01–E05**（五类补充异常全覆盖） | 5 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `VenueIntegrationAcceptanceTest` | **T14、V01–V02**（场地登记集成） | 3 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `LibraryBusinessAcceptanceTest` | **T15–T17、L08**（图书规则与短信失败适配） | 8 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `LibraryIntegrationAcceptanceTest` | **T18、L01–L07**（图书端到端与渠道切换） | 8 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `AopArchitectureGuardTest` | `aop`/`metrics` 零违禁依赖与 JDK 代理门禁 | 4 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `AopContainerIntegrationTest` | 容器代理暴露与原始目标 `@Destroy` 验证 | 2 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `AopInterceptorChainTest` | 责任链单次调用、异常传播与放行细粒度验证 | 6 | 0 | 0 | 0 | PASS |
+| `minispring-tests` | `MetricsDecoratorTest` | 访问统计不变式、防双计数、快照不可变验证 | 7 | 0 | 0 | 0 | PASS |
+| **合计** | **13 个测试类** | **T01–T18 + E01–E05 + V01–V02 + L01–L08 + 门禁 + 扫描** | **80** | **0** | **0** | **0** | **BUILD SUCCESS** |
 
-## 五、十一处设计模式
+### 2.3 关键业务演示真实输出核对
 
-| 序号 | 模式 | 落点 | 承担的职责 |
-|---|---|---|---|
-| 1 | 外观 | MiniApplicationContext | 对注册、获取、关闭提供统一入口，隐藏工厂与作用域协作细节 |
-| 2 | 工厂（工厂思想） | DefaultBeanFactory、ReflectiveBeanCreator | 把“如何创建对象”从调用方剥离，由容器按定义创建 |
-| 3 | 单例作用域 | SingletonScope | 每个定义只保留一个实例并复用 |
-| 4 | 原型作用域 | PrototypeScope | 每次获取创建新实例，满足有状态对象需求 |
-| 5 | 责任链 | MethodInterceptor 与 MethodInvocation | 多个拦截器按固定顺序包裹目标方法，任一环可决定是否继续 |
-| 6 | 代理 | ProxyFactory、JdkProxyFactory | 在不修改业务类的前提下透明增强被监控方法 |
-| 7 | 装饰器 | MetricsBeanFactory | 包装 BeanFactory，在不改变原工厂行为的前提下增加访问统计 |
-| 8 | 适配器 | SmsNoticeAdapter | 把第三方短信接口转换为统一的业务通知接口 |
-| 9 | 观察者 | BorrowEventPublisher、NoticeListener、AuditListener | 借阅成功后向多个监听者广播，业务不直接依赖通知与审计 |
-| 10 | 策略 | BorrowPolicyRouter 与借期规则实现 | 按读者类型选择借期规则，新增类型不改借阅流程 |
-| 11 | 模板方法 | AbstractBorrowWorkflow、StandardBorrowWorkflow | 固定借阅流程骨架，把状态校验与拒绝处理交给子类步骤 |
+1. **场地登记演示**（`edu.course.venue.VenueDemo`）：输出回执 `场地已登记:A-801:教学楼 201`，邮件列表仅含小林收到的同内容通知，校内通知列表为空，两次按接口获取为同一 JDK 代理（`true`），轨迹严格为 `[LOG_ENTER, TIMER_START, TARGET, TIMER_END, LOG_EXIT]`。
+2. **图书借阅演示（`email` / `sms` 双渠道）**（`demo-library/src/demo/java/edu/course/library/notice/LibraryDemo.java`）：通过 `context.scan("edu.course.library")` 自动发现业务组件并按参数显式注册邮件或短信适配器，输出借期 `14 天`、状态 `BORROWED`、审计次数 `1`、通知内容 `图书已借出:B-001:14`（短信通道记录 `SmsPushRecord[..., succeeded=true]`），归还后状态恢复 `AVAILABLE`。
 
-模式选用理由的共同点是：每一处都对应一个可指出的变化点（创建方式、作用域、增强方式、通知渠道、借期规则），而不是为了凑数量。若改用继承或条件分支实现，对应变化点会重新耦合回调用方，这一点在四模型的结构模型中有对应说明。
+---
 
-## 六、AI 辅助开发的说明
+## 三、模型与自动化验证对应关系
 
-测试编号、断言预期与业务契约由成员确定，AI 用于生成测试代码骨架和重复性断言，所有断言均在本机实际运行核对。关键规则（拦截器顺序、异常传播、状态不变式、统计口径）由成员逐条对照任务书复核，未通过验证的结论不作为文档依据。
+| 核心规则 / 不变式 | 所属模型 | 对应验证测试与断言证据 |
+| :--- | :--- | :--- |
+| 单例创建失败不入缓存、循环依赖路径报告且创建中标记 `finally` 复位 | 计算模型① + 执行模型 | `FrameworkCoreAcceptanceTest#t07_circularDependencyReportsPathAndResetsCreationMarker`、`IoCCoreUnitTest#t08Lifecycle...` |
+| 外部 `getBean(Class)` 计 1 次、内部构造器递归解析计 0 次、`total == success + failed` | 计算模型① + 结构模型 | `AopMetricsAcceptanceTest#t12...` / `#t13...`、`MetricsDecoratorTest` |
+| 业务异常原样传播（同一实例）且两层拦截器按 `TIMER_END → LOG_EXIT` 退出 | 执行模型 | `AopMetricsAcceptanceTest#t10_runtimeExceptionPropagatesAndFinallyBlocksStillRun`、`AopInterceptorChainTest` |
+| 对 `BORROWED`/`MAINTENANCE` 借阅拒绝后状态、记录数、事件监听器计数全部零变化 | 计算模型② | `LibraryBusinessAcceptanceTest#t15_rejectsBorrowedAndMaintenanceBookWithoutSideEffects`、`#t16_failurePublishesNoEvent` |
+| `minispring-core` 不依赖任何业务包或 Spring/Guice，接入双业务与短信适配时核心零修改 | 结构模型 | `BaselineArchitectureAndContractTest#coreModuleMustNotImportDemoOrForbiddenFrameworks`、`AopArchitectureGuardTest`、`LibraryIntegrationAcceptanceTest`（T18） |
+
+---
+
+## 四、AI 辅助开发说明
+
+1. **工具与协作方式**：全组 5 名成员均使用 AI Coding Agent（包括 Antigravity、Claude Code、Codex 等）协作开发。为避免多 Agent 脑补漂移与过度设计，项目首日即在仓库根目录提交了机器可读规范 `AGENTS.md`、多模块冻结接口契约以及独立的 T01–T18 验收测试靶场，让所有成员的 AI 在同一套契约与 `mvn clean verify` 自动化门禁下并行迭代。
+2. **代表性设计与人工纠偏决策**：
+   - **修正第三方组件多构造器冲突**：最初为方便测试 `LegacySmsClient` 失败分支设计了两个 `public` 构造器，人工复核任务书“Bean 必须恰好只有一个 `public` 构造器”规则后，立刻改为私有构造器 + `public static failingClient()` 工厂方法，既不改公开签名又完全兼容容器注入。
+   - **拦截器与测试编号核对**：成员 2 首版文档中将自测用例编号（T10/T11）与任务书略有错位，成员 1 在 PR #1 交叉红队审查中发现后，通过 PR #4 与 5 号验收测试编号完全对齐。
+   - **十一处模式表查漏补缺**：成员 5 初稿 `06-patterns-and-tests.md` 中误将 `SingletonScope`/`PrototypeScope` 拆为两项而遗漏了业务层“状态模式”，在文档总装审查时及时核对任务书第 5 节并修正，确保 11 处模式与源码 100% 对应。
+3. **核对 AI 输出的方法**：所有 AI 生成的代码必须通过“单模块自测 → 独立验收测试 `mvn clean verify` → 交叉红队成员对照 `AGENTS.md` 人工逐文件审查 PR → 真实运行 Demo 核对输出”四道关口；文档中每一处类名、方法名、测试数量与运行输出均以仓库真实代码和 Surefire XML 报告为准，绝不采信未实跑的结论。
