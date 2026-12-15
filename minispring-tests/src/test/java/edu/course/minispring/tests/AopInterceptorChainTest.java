@@ -21,14 +21,17 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 成员 2 验收用例：T09–T11 以及「无接口却标注 @Monitored」异常场景（任务书 §3.2）。
+ * 成员 2 的单元级验收用例：直接以 {@link JdkProxyFactory} 为单位验证任务书 §3.2。
+ *
+ * <p>编号与任务书 / 5 号 {@code AopMetricsAcceptanceTest} 对齐：
+ * T09 拦截顺序与未标注放行、T10 异常原样传播与 finally 退出、E05 无接口却标注 @Monitored。
  *
  * <p>全部断言基于 {@link InvocationRecorder} 记录的结构化轨迹与可观察替身，
  * 不使用 {@code System.out.println} 作为验证手段（AGENTS.md 第 1.6 条）。
  */
 public class AopInterceptorChainTest {
 
-    /** T09/T10 夹具：一个标注增强方法 + 一个未标注方法。 */
+    /** T09 夹具：一个标注增强方法 + 一个未标注方法。 */
     public interface Greeting {
         String greet(String name);
 
@@ -52,7 +55,7 @@ public class AopInterceptorChainTest {
         }
     }
 
-    /** T11 夹具：目标方法抛出同一个异常实例，用于验证「原样传播、绝不包装」。 */
+    /** T10 夹具：目标方法抛出同一个异常实例，用于验证「原样传播、绝不包装」。 */
     public interface ExplodingPort {
         String explode();
     }
@@ -68,7 +71,7 @@ public class AopInterceptorChainTest {
         }
     }
 
-    /** T11-Ext 夹具：标注了 @Monitored 却未实现任何业务接口。 */
+    /** E05 夹具：标注了 @Monitored 却未实现任何业务接口。 */
     public static class InterfaceLessService {
         @Monitored
         public String serve() {
@@ -111,8 +114,8 @@ public class AopInterceptorChainTest {
     }
 
     @Test
-    @DisplayName("T10: 未标注 @Monitored 的方法直接放行，不触发任何拦截器且不产生轨迹")
-    void t10UnmonitoredMethodBypassesAllInterceptors() {
+    @DisplayName("T09: 未标注 @Monitored 的方法直接放行，不触发任何拦截器且不产生轨迹")
+    void t09UnmonitoredMethodBypassesAllInterceptors() {
         InvocationRecorder recorder = new InvocationRecorder();
         GreetingService target = new GreetingService();
         Greeting proxy = (Greeting) new JdkProxyFactory(recorder).createProxy(target, GreetingService.class);
@@ -125,8 +128,8 @@ public class AopInterceptorChainTest {
     }
 
     @Test
-    @DisplayName("T11: 业务方法抛出运行时异常时原样传播，且两层拦截器均通过 finally 完成退出与计时")
-    void t11RuntimeExceptionPropagatesUnchangedWhileFinallyBlocksStillRun() {
+    @DisplayName("T10: 业务方法抛出运行时异常时原样传播，且两层拦截器均通过 finally 完成退出与计时")
+    void t10RuntimeExceptionPropagatesUnchangedWhileFinallyBlocksStillRun() {
         InvocationRecorder recorder = new InvocationRecorder();
         ExplodingService target = new ExplodingService();
         ExplodingPort proxy = (ExplodingPort) new JdkProxyFactory(recorder).createProxy(target, ExplodingService.class);
@@ -155,8 +158,8 @@ public class AopInterceptorChainTest {
     }
 
     @Test
-    @DisplayName("T11-Ext: 类中存在 @Monitored 方法却未实现任何接口时抛 AopProxyException")
-    void t11ExtraMonitoredWithoutInterfaceThrowsAopProxyException() {
+    @DisplayName("E05: 类中存在 @Monitored 方法却未实现任何接口时抛 AopProxyException")
+    void e05MonitoredWithoutInterfaceThrowsAopProxyException() {
         JdkProxyFactory factory = new JdkProxyFactory(new InvocationRecorder());
         InterfaceLessService target = new InterfaceLessService();
 
@@ -170,8 +173,8 @@ public class AopInterceptorChainTest {
     }
 
     @Test
-    @DisplayName("T11-Ext2: 无 @Monitored 方法时不要求代理；Object 方法委托原始目标且不进入拦截链")
-    void t11ExtraUnmonitoredClassAndObjectMethods() {
+    @DisplayName("T09: 无 @Monitored 方法时不要求代理；Object 方法委托原始目标且不进入拦截链")
+    void t09UnmonitoredClassAndObjectMethods() {
         InvocationRecorder recorder = new InvocationRecorder();
         JdkProxyFactory factory = new JdkProxyFactory(recorder);
 
@@ -183,7 +186,7 @@ public class AopInterceptorChainTest {
     }
 
     @Test
-    @DisplayName("T09-Ext: 责任链上下文对单次调用只允许消费一次，防止目标方法重复执行")
+    @DisplayName("T09 补充: 责任链上下文对单次调用只允许消费一次，防止目标方法重复执行")
     void t09ExtraProceedConsumedOnceOnly() throws Throwable {
         InvocationRecorder recorder = new InvocationRecorder();
         GreetingService target = new GreetingService();
