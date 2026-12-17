@@ -1,4 +1,4 @@
-﻿﻿# 一键验证脚本（Windows 版）：校验工具链后执行全量构建，并汇总测试结果。
+﻿# 一键验证脚本（Windows 版）：校验工具链后执行全量构建，并汇总测试结果。
 # 用法：powershell -ExecutionPolicy Bypass -File .\verify.ps1
 
 # 切到脚本所在目录，保证无论从哪里调用都作用于本仓库
