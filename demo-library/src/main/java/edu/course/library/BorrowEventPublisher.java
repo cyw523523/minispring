@@ -1,26 +1,20 @@
 package edu.course.library;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import edu.course.library.event.BorrowEventListener;
 import edu.course.library.event.BorrowSucceededEvent;
 import edu.course.minispring.annotation.Component;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
- * 借阅成功事件发布器（观察者模式主题）。
- *
- * <p>监听器由装配方显式登记（容器不支持集合注入），发布时同步按登记顺序逐个投递一次；
- * 监听器抛出的异常原样向上传播，不吞异常、不做补偿。
+ * 借阅成功事件发布器
  */
 @Component
 public final class BorrowEventPublisher {
-
+    // 保存了所有订阅了借阅成功事件的监听器
     private final List<BorrowEventListener> listeners = new ArrayList<>();
-
-    /**
-     * 登记一个监听器；同一实例重复登记会被忽略，保证每个监听器对同一事件只收到一次。
-     */
+    //注册监听器
     public void addListener(BorrowEventListener listener) {
         if (listener == null) {
             throw new IllegalArgumentException("INVALID_ARGUMENT:listener");
@@ -33,9 +27,7 @@ public final class BorrowEventPublisher {
         listeners.add(listener);
     }
 
-    /**
-     * 同步向所有已登记监听器派发一次事件。
-     */
+    // 发布借阅成功事件，挨个通知监听器
     public void publish(BorrowSucceededEvent event) {
         if (event == null) {
             throw new IllegalArgumentException("INVALID_ARGUMENT:event");

@@ -1,19 +1,16 @@
 package edu.course.library;
 
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Objects;
+
 import edu.course.library.state.AvailableState;
 import edu.course.library.state.BookState;
 import edu.course.library.state.BorrowedState;
 import edu.course.library.state.MaintenanceState;
 
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.Objects;
-
 /**
  * 图书（状态模式上下文，领域对象，不作为容器 Bean 管理）。
- *
- * <p>不含任何状态分支：{@link #borrow()} 与 {@link #returnBook()} 只把动作委托给当前
- * {@link BookState}，由状态对象决定允许与否以及后继状态；上下文仅负责保存状态。
  */
 public final class Book {
 
@@ -43,9 +40,9 @@ public final class Book {
 
     private static Map<BookStatus, BookState> initialStates() {
         EnumMap<BookStatus, BookState> map = new EnumMap<>(BookStatus.class);
-        map.put(BookStatus.AVAILABLE, AvailableState.instance());
-        map.put(BookStatus.BORROWED, BorrowedState.instance());
-        map.put(BookStatus.MAINTENANCE, MaintenanceState.instance());
+        map.put(BookStatus.AVAILABLE, new AvailableState());
+        map.put(BookStatus.BORROWED, new BorrowedState());
+        map.put(BookStatus.MAINTENANCE, new MaintenanceState());
         return map;
     }
 
@@ -61,18 +58,10 @@ public final class Book {
         return state.status();
     }
 
-    /**
-     * 借出：委托当前状态判定，成功后切换为状态对象给出的后继状态；
-     * 非法状态由状态对象抛出业务异常，本对象保持原状。
-     */
     public void borrow() {
         transitionTo(state.onBorrow());
     }
 
-    /**
-     * 归还：委托当前状态判定，成功后切换为状态对象给出的后继状态；
-     * 非法状态由状态对象抛出业务异常，本对象保持原状。
-     */
     public void returnBook() {
         transitionTo(state.onReturn());
     }
